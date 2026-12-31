@@ -100,7 +100,10 @@ test('a Server built for another .NET major than Desktop bundles is rejected', a
   await writeJson(path.join(directory, 'lib', 'PCode.Web.runtimeconfig.json'), { runtimeOptions: { frameworks: [{ name: 'Microsoft.NETCore.App', version: '10.0.0' }] } });
   const manifest = path.join(directory, 'manifest.yml');
   await writeFile(manifest, '  embeddedRuntime:\n    releaseVersion: 11.0.1\n');
-  await assert.rejects(assertRuntimeCompatible(directory, manifest), /needs \.NET 10 .* bundles \.NET 11/);
-  await writeFile(manifest, '  embeddedRuntime:\n    releaseVersion: 10.0.13\n');
-  await assertRuntimeCompatible(directory, manifest);
+  // A fake git: the earlier manifest does or does not bring the matching runtime.
+  const calls = [];
+  const keep = async (command, args) => { calls.push(args.slice(-4).join(' ')); };
+  await assert.rejects(assertRuntimeCompatible(directory, manifest, keep), /needs \.NET 10 .* bundles \.NET 11/);
+  assert.deepEqual(calls, ['checkout 58960a3c^ -- resources/manifest.yml']);
+  await assertRuntimeCompatible(directory, manifest, async () => writeFile(manifest, '  embeddedRuntime:\n    releaseVersion: 10.0.13\n'));
 });

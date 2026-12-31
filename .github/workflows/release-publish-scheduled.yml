@@ -1,7 +1,7 @@
 name: Release Publish (scheduled)
 
 # Publishes the newest draft release and starts package-release.yml for its tag.
-# The daily schedule stays off until a .NET 11 Server is published and a dry run has passed:
+# The daily schedule stays off until a dry run on GitHub has passed:
 #   schedule:
 #     - cron: '0 0 * * *'
 #       timezone: America/Los_Angeles

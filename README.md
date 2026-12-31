@@ -18,7 +18,13 @@ node scripts/publish-release.mjs --dry-run                        # after both p
 
 Packages and `metadata-<platform>.json` (versions, sizes, SHA-256, signing state) go to `release-assets/`. Publishing adds `release-inventory.json` and refuses to run while a platform is missing.
 
-The build stops early when the Server targets another .NET major version than the one Desktop bundles.
+## R2 and the download index
+
+After the GitHub upload, `scripts/publish-r2.mjs` puts the packages under `<tag>/` in an R2 bucket and adds the release to the bucket's `index.json`, in the shape of the Desktop index. The index site mirrors it at `https://index.hagicode.com/mac/index.json`, and the download page of the website reads that.
+
+It needs the secrets `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY`, `R2_SECRET_KEY` and `R2_PUBLIC_BASE_URL` (`R2_REGION` is optional). The bucket must be its own, not the Desktop one, with the public domain `dl-mac.hagicode.com`. Without the secrets, and for a draft release, the step only warns. `node scripts/publish-r2.mjs --repository HagiCode-org/mac_packer --dry-run` prints the index entry.
+
+Desktop starts the Server with the .NET runtime it bundles, so both need the same major version. While the published Server is on an older one, the build takes `resources/manifest.yml` from the Desktop revision named in `manifestRefByDotnetMajor` (`config/mac-package.json`). Without an entry it stops early.
 
 ## Workflows
 
@@ -27,7 +33,7 @@ The build stops early when the Server targets another .NET major version than th
 | `release-draft-action.yml` | push to `main`, manual | Creates or updates the draft release |
 | `release-plan-preview.yml` | push, pull request, daily, manual | Tests and shows the Server version that would be packaged |
 | `release-publish-scheduled.yml` | manual (daily schedule commented out) | Publishes the newest draft and starts packaging |
-| `package-release.yml` | release published, manual | Plan, build both architectures, upload to the release. A manual run is a dry run unless you turn `dry_run` off |
+| `package-release.yml` | release published, manual | Plan, build both architectures, upload to the release and to R2. A manual run is a dry run unless you turn `dry_run` off |
 
 `.gitea/workflows/sync-main-2way.yml` relays `main` between the NAS and GitHub.
 
@@ -44,19 +50,17 @@ Built on an Apple Silicon Mac, unsigned, with Server and DLC 0.2.14:
 - The x64 packages contain x86_64 binaries. They were not started.
 - The DLC contains only managed assemblies and JSON.
 
-Server 0.2.14 targets .NET 10, and Desktop `main` bundles .NET 11, so that build used a Desktop revision with the .NET 10 pin. A build from current `main` needs a .NET 11 Server release.
+Server 0.2.14 targets .NET 10 and Desktop `main` bundles .NET 11, so these builds pin .NET 10. Remove the `10` entry once a .NET 11 Server is out.
 
 The GitHub workflows pass `actionlint` and have not run on GitHub.
 
 ## Going live
 
-1. Publish a .NET 11 Server.
-2. Push `hagicode-desktop` `main`; this repository builds from it.
-3. Push this repository. The hub workflow needs the `GH_SYNC_TOKEN` secret.
+1. Push `hagicode-desktop` `main`; this repository builds from it.
+2. Push this repository. The hub workflow needs the `GH_SYNC_TOKEN` secret.
+3. Create the R2 bucket, give it the domain `dl-mac.hagicode.com` and add the R2 secrets.
 4. Run `package-release.yml` with `dry_run` on and check both artifacts.
 5. Publish the draft release.
 6. Turn the daily schedule in `release-publish-scheduled.yml` back on.
 
 Add the Apple secrets before step 5 if the first public packages should be notarized.
-
-The packages go to the GitHub releases of this repository. They are not uploaded to R2 and are not in the download index.

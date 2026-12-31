@@ -8,7 +8,8 @@
     "repository": "HagiCode-org/desktop",
     "ref": "main",
     "sourcePath": "inputs/hagicode-desktop",
-    "runtimeInjectionPath": "resources/portable-fixed/current"
+    "runtimeInjectionPath": "resources/portable-fixed/current",
+    "manifestRefByDotnetMajor": { "10": "58960a3c^" }
   },
   "dlcs": {
     "turbo-engine": {

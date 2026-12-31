@@ -23,10 +23,17 @@ async function downloadAndExtract(url, archivePath, destination) {
 }
 
 // Desktop starts the Server with its bundled .NET runtime, so both must share a major version.
-export async function assertRuntimeCompatible(runtimeRoot, desktopManifestPath) {
-  const bundled = /^ +embeddedRuntime:[\s\S]*?^ +releaseVersion: *["']?(\d+)\./m.exec(await readFile(desktopManifestPath, 'utf8'))?.[1];
+// While the published Server is older than Desktop's runtime, the manifest of an earlier Desktop revision pins it.
+export async function assertRuntimeCompatible(runtimeRoot, desktopManifestPath, run = runCommand) {
+  const bundledMajor = async () => /^ +embeddedRuntime:[\s\S]*?^ +releaseVersion: *["']?(\d+)\./m.exec(await readFile(desktopManifestPath, 'utf8'))?.[1];
   const { runtimeOptions } = await readJson(path.join(runtimeRoot, 'lib', 'PCode.Web.runtimeconfig.json'));
   const required = [runtimeOptions.framework, ...(runtimeOptions.frameworks ?? [])].find(Boolean)?.version?.split('.')[0];
+  let bundled = await bundledMajor();
+  const ref = PACKAGE_CONFIG.desktop.manifestRefByDotnetMajor?.[required];
+  if (bundled && bundled !== required && ref) {
+    await run('git', ['-C', path.resolve(desktopManifestPath, '..', '..'), 'checkout', ref, '--', 'resources/manifest.yml']);
+    bundled = await bundledMajor();
+  }
   if (!bundled || !required || bundled !== required) {
     throw new Error(`Server needs .NET ${required ?? '?'} but this Desktop revision bundles .NET ${bundled ?? '?'}. Publish a matching Server or pass --desktop-ref.`);
   }
