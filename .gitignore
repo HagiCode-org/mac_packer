@@ -13,3 +13,6 @@
 .fseventsd
 .TemporaryItems
 __MACOSX/
+/release-assets/
+/build/
+/inputs/
