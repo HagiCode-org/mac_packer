@@ -26,7 +26,7 @@ The build stops early when the Server targets another .NET major version than th
 | --- | --- | --- |
 | `release-draft-action.yml` | push to `main`, manual | Creates or updates the draft release |
 | `release-plan-preview.yml` | push, pull request, daily, manual | Tests and shows the Server version that would be packaged |
-| `release-publish-scheduled.yml` | daily, manual | Publishes the newest draft and starts packaging |
+| `release-publish-scheduled.yml` | manual (daily schedule commented out) | Publishes the newest draft and starts packaging |
 | `package-release.yml` | release published, manual | Plan, build both architectures, upload to the release. A manual run is a dry run unless you turn `dry_run` off |
 
 `.gitea/workflows/sync-main-2way.yml` relays `main` between the NAS and GitHub.
@@ -55,6 +55,8 @@ The GitHub workflows pass `actionlint` and have not run on GitHub.
 3. Push this repository. The hub workflow needs the `GH_SYNC_TOKEN` secret.
 4. Run `package-release.yml` with `dry_run` on and check both artifacts.
 5. Publish the draft release.
-6. Optional: add the Apple secrets first, so the first public packages are notarized.
+6. Turn the daily schedule in `release-publish-scheduled.yml` back on.
+
+Add the Apple secrets before step 5 if the first public packages should be notarized.
 
 The packages go to the GitHub releases of this repository. They are not uploaded to R2 and are not in the download index.

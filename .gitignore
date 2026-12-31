@@ -16,3 +16,4 @@ __MACOSX/
 /release-assets/
 /build/
 /inputs/
+/pnpm-lock.yaml
