@@ -1,0 +1,13 @@
+{
+  "name": "mac_packer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.16.1",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "plan": "node scripts/resolve-release-plan.mjs",
+    "build": "node scripts/build-mac.mjs",
+    "publish:draft": "node scripts/publish-release.mjs"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "platforms": {
+    "osx-arm64": { "arch": "arm64", "runtimeKey": "osx-arm64-nort", "runner": "macos-15" },
+    "osx-x64": { "arch": "x64", "runtimeKey": "osx-x64-nort", "runner": "macos-15" }
+  },
+  "desktop": {
+    "repository": "HagiCode-org/desktop",
+    "ref": "main",
+    "sourcePath": "inputs/hagicode-desktop",
+    "runtimeInjectionPath": "resources/portable-fixed/current"
+  },
+  "dlcs": {
+    "turbo-engine": {
+      "dlcId": "pcode.turbo-engine",
+      "directoryId": "turbo-engine",
+      "sourceName": "turbo-engine",
+      "runtimeTargetPath": "lib/dlcs/turbo-engine",
+      "runtimeIndexPath": "lib/dlcs/index.json",
+      "manifestFileName": "dlc.json",
+      "filesManifestFileName": "manifest.files.json"
+    }
+  }
+}
