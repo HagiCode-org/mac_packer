@@ -1,0 +1,159 @@
+name: package-release
+
+# Builds osx-arm64 and osx-x64 packages and uploads them to the draft release of the tag.
+# Without Apple secrets the packages are ad-hoc signed only and named *-unsigned.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Release tag (vX.Y.Z)
+        required: true
+        type: string
+      server_version:
+        description: Server version; empty means the latest one in the index
+        required: false
+        type: string
+      dry_run:
+        description: Build the packages but do not touch GitHub Releases
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-release-${{ github.event.release.tag_name || inputs.release_tag }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '24'
+  RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      platform_matrix: ${{ steps.plan.outputs.platform_matrix }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: node --test tests/*.test.mjs
+      - name: Resolve release plan
+        id: plan
+        env:
+          SERVER_VERSION: ${{ inputs.server_version }}
+        run: node scripts/resolve-release-plan.mjs --tag "$RELEASE_TAG" --server-version "$SERVER_VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-plan
+          path: build/release-plan.json
+          if-no-files-found: error
+
+  build:
+    name: Build ${{ matrix.platform }}
+    needs: plan
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.platform_matrix) }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          repository: HagiCode-org/desktop
+          ref: main
+          path: inputs/hagicode-desktop
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-plan
+          path: build
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: inputs/hagicode-desktop/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Resolve macOS signing mode
+        id: signing
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          enabled=false
+          if [[ -n "$CSC_LINK" && -n "$CSC_KEY_PASSWORD" ]] &&
+             { [[ -n "$APPLE_API_KEY" && -n "$APPLE_API_KEY_ID" && -n "$APPLE_API_ISSUER" ]] ||
+               [[ -n "$APPLE_ID" && -n "$APPLE_APP_SPECIFIC_PASSWORD" && -n "$APPLE_TEAM_ID" ]]; }; then
+            enabled=true
+          else
+            echo '::warning::Apple signing secrets are incomplete. Building unsigned macOS packages.'
+          fi
+          echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
+
+      - name: Import Apple signing material
+        if: steps.signing.outputs.enabled == 'true'
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: inputs/hagicode-desktop/scripts/mac-import-signing.sh
+
+      - name: Build DMG and ZIP
+        env:
+          HAGICODE_ENABLE_MAC_SIGNING: ${{ steps.signing.outputs.enabled }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: node scripts/build-mac.mjs --platform "${{ matrix.platform }}"
+
+      - name: Remove Apple signing material
+        if: always() && steps.signing.outputs.enabled == 'true'
+        run: inputs/hagicode-desktop/scripts/mac-import-signing.sh --cleanup
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-package-${{ matrix.platform }}
+          path: release-assets/*
+          if-no-files-found: error
+
+  publish:
+    needs: [plan, build]
+    if: github.event_name == 'release' || !inputs.dry_run
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-plan
+          path: build
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mac-package-*
+          path: release-assets
+          merge-multiple: true
+      - name: Upload to the release of the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/publish-release.mjs --repository "$GITHUB_REPOSITORY"
