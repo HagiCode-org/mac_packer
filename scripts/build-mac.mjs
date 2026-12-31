@@ -2,7 +2,7 @@
 // Builds the DMG and ZIP of one platform: Desktop worktree, Server + DLC payload, Forge.
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { copyFile, cp, readdir, rm, stat } from 'node:fs/promises';
+import { copyFile, cp, readdir, readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -22,7 +22,17 @@ async function downloadAndExtract(url, archivePath, destination) {
   await runCommand(archivePath.endsWith('.zip') ? 'unzip' : 'tar', archivePath.endsWith('.zip') ? ['-oq', archivePath, '-d', destination] : ['-xzf', archivePath, '-C', destination]);
 }
 
-export async function stagePayload({ plan, platformId, workDirectory, injectionRoot }) {
+// Desktop starts the Server with its bundled .NET runtime, so both must share a major version.
+export async function assertRuntimeCompatible(runtimeRoot, desktopManifestPath) {
+  const bundled = /^ +embeddedRuntime:[\s\S]*?^ +releaseVersion: *["']?(\d+)\./m.exec(await readFile(desktopManifestPath, 'utf8'))?.[1];
+  const { runtimeOptions } = await readJson(path.join(runtimeRoot, 'lib', 'PCode.Web.runtimeconfig.json'));
+  const required = [runtimeOptions.framework, ...(runtimeOptions.frameworks ?? [])].find(Boolean)?.version?.split('.')[0];
+  if (!bundled || !required || bundled !== required) {
+    throw new Error(`Server needs .NET ${required ?? '?'} but this Desktop revision bundles .NET ${bundled ?? '?'}. Publish a matching Server or pass --desktop-ref.`);
+  }
+}
+
+export async function stagePayload({ plan, platformId, workDirectory, injectionRoot, desktopManifestPath }) {
   const serverAsset = plan.server.assetsByPlatform[platformId];
   if (!serverAsset) {
     throw new Error(`The release plan has no Server asset for ${platformId}.`);
@@ -35,6 +45,9 @@ export async function stagePayload({ plan, platformId, workDirectory, injectionR
     throw new Error(`No server runtime found in ${serverAsset.name}.`);
   }
   await validateServerPayloadRoot(runtimeRoot, platformId);
+  if (desktopManifestPath) {
+    await assertRuntimeCompatible(runtimeRoot, desktopManifestPath);
+  }
 
   const dlcs = [];
   for (const dlcConfig of Object.values(PACKAGE_CONFIG.dlcs)) {
@@ -81,14 +94,14 @@ export async function collectReleaseAssets({ plan, platformId, packageDirectory,
   return metadata;
 }
 
-export async function buildMacPackage({ planPath, platformId, desktopSource, workspace, outputDirectory, dryRun = false, run = runCommand }) {
+export async function buildMacPackage({ planPath, platformId, desktopSource, desktopRef = 'HEAD', workspace, outputDirectory, dryRun = false, run = runCommand }) {
   const plan = await readJson(planPath);
   const { arch } = getPlatformConfig(platformId);
   const source = path.resolve(desktopSource ?? path.join(repoRoot, PACKAGE_CONFIG.desktop.sourcePath));
   const workDirectory = path.resolve(workspace ?? path.join(repoRoot, 'build', platformId));
   const desktop = path.join(workDirectory, 'desktop');
   const steps = [
-    ['git', ['-C', source, 'worktree', 'add', '--detach', '--force', desktop, 'HEAD']],
+    ['git', ['-C', source, 'worktree', 'add', '--detach', '--force', desktop, desktopRef]],
     ['pnpm', ['install', '--frozen-lockfile'], { cwd: desktop }],
     ['pnpm', ['version', plan.release.version, '--no-git-tag-version', '--no-git-checks', '--allow-same-version'], { cwd: desktop }],
     ['pnpm', ['run', `build:mac:${arch}`], { cwd: desktop, env: { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: 'false', HAGICODE_EMBEDDED_DOTNET_PLATFORM: platformId } }]
@@ -106,7 +119,7 @@ export async function buildMacPackage({ planPath, platformId, desktopSource, wor
   await cleanDir(workDirectory);
   await run('git', ['-C', source, 'worktree', 'prune']);
   await run(...steps[0]);
-  const payload = await stagePayload({ plan, platformId, workDirectory, injectionRoot: path.join(desktop, PACKAGE_CONFIG.desktop.runtimeInjectionPath) });
+  const payload = await stagePayload({ plan, platformId, workDirectory, injectionRoot: path.join(desktop, PACKAGE_CONFIG.desktop.runtimeInjectionPath), desktopManifestPath: path.join(desktop, 'resources', 'manifest.yml') });
   for (const step of steps.slice(1)) {
     await run(...step);
   }
@@ -128,6 +141,7 @@ async function main() {
       plan: { type: 'string', default: 'build/release-plan.json' },
       platform: { type: 'string' },
       'desktop-source': { type: 'string' },
+      'desktop-ref': { type: 'string' },
       workspace: { type: 'string' },
       output: { type: 'string' },
       'dry-run': { type: 'boolean', default: false }
@@ -136,7 +150,7 @@ async function main() {
   if (!values.platform) {
     throw new Error('build-mac requires --platform osx-arm64|osx-x64.');
   }
-  const result = await buildMacPackage({ planPath: values.plan, platformId: values.platform, desktopSource: values['desktop-source'], workspace: values.workspace, outputDirectory: values.output, dryRun: values['dry-run'] });
+  const result = await buildMacPackage({ planPath: values.plan, platformId: values.platform, desktopSource: values['desktop-source'], desktopRef: values['desktop-ref'], workspace: values.workspace, outputDirectory: values.output, dryRun: values['dry-run'] });
   console.log(JSON.stringify(result, null, 2));
 }
 

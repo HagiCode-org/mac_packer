@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { buildMacPackage, collectReleaseAssets, stagePayload } from '../scripts/build-mac.mjs';
+import { assertRuntimeCompatible, buildMacPackage, collectReleaseAssets, stagePayload } from '../scripts/build-mac.mjs';
 import { runCommand } from '../scripts/lib/command.mjs';
 import { writeJson } from '../scripts/lib/fs-utils.mjs';
 import { publishRelease } from '../scripts/publish-release.mjs';
@@ -93,4 +93,14 @@ test('publishing needs every platform and creates a draft release', async (t) =>
   const result = await publishRelease({ planPath, assetsDirectory: outputDirectory, dryRun: true });
   assert.match(result.commands[0], /gh release create v1\.2\.3 --draft .*not signed/);
   assert.equal(result.inventory.platforms.length, 2);
+});
+
+test('a Server built for another .NET major than Desktop bundles is rejected', async (t) => {
+  const directory = await temp(t);
+  await writeJson(path.join(directory, 'lib', 'PCode.Web.runtimeconfig.json'), { runtimeOptions: { frameworks: [{ name: 'Microsoft.NETCore.App', version: '10.0.0' }] } });
+  const manifest = path.join(directory, 'manifest.yml');
+  await writeFile(manifest, '  embeddedRuntime:\n    releaseVersion: 11.0.1\n');
+  await assert.rejects(assertRuntimeCompatible(directory, manifest), /needs \.NET 10 .* bundles \.NET 11/);
+  await writeFile(manifest, '  embeddedRuntime:\n    releaseVersion: 10.0.13\n');
+  await assertRuntimeCompatible(directory, manifest);
 });
