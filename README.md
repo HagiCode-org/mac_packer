@@ -1,6 +1,6 @@
 # mac_packer
 
-`mac_packer` packages HagiCode for macOS. It takes `hagicode-desktop`, puts the published Server and Turbo Engine DLC inside it, builds a DMG and a ZIP for `osx-arm64` and `osx-x64`, and uploads them with their metadata to a GitHub release. It follows [`win_store_packer`](https://github.com/HagiCode-org/win_store_packer).
+`mac_packer` packages HagiCode for macOS. It takes `hagicode-desktop`, puts the published Server and Turbo Engine DLC inside it, builds a DMG for `osx-arm64` and `osx-x64`, and uploads them with their metadata to a GitHub release. It follows [`win_store_packer`](https://github.com/HagiCode-org/win_store_packer).
 
 ## Run it locally
 

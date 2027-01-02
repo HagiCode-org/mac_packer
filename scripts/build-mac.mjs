@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds the DMG and ZIP of one platform: Desktop worktree, Server + DLC payload, Forge.
+// Builds the DMG of one platform: Desktop worktree, Server + DLC payload, Forge.
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { copyFile, cp, readdir, readFile, rm, stat } from 'node:fs/promises';
@@ -86,16 +86,14 @@ export async function collectReleaseAssets({ plan, platformId, packageDirectory,
   await ensureDir(outputDirectory);
   const produced = await readdir(packageDirectory);
   const assets = [];
-  for (const extension of ['.dmg', '.zip']) {
-    const source = produced.find((name) => name.endsWith(extension));
-    if (!source) {
-      throw new Error(`Desktop build produced no ${extension} in ${packageDirectory}.`);
-    }
-    const name = `hagicode-${plan.release.tag}-${platformId}${signed ? '' : '-unsigned'}${extension}`;
-    const destination = path.join(outputDirectory, name);
-    await copyFile(path.join(packageDirectory, source), destination);
-    assets.push({ name, size: (await stat(destination)).size, sha256: await sha256(destination) });
+  const source = produced.find((name) => name.endsWith('.dmg'));
+  if (!source) {
+    throw new Error(`Desktop build produced no .dmg in ${packageDirectory}.`);
   }
+  const name = `hagicode-${plan.release.tag}-${platformId}${signed ? '' : '-unsigned'}.dmg`;
+  const destination = path.join(outputDirectory, name);
+  await copyFile(path.join(packageDirectory, source), destination);
+  assets.push({ name, size: (await stat(destination)).size, sha256: await sha256(destination) });
   const metadata = { schemaVersion: 1, releaseTag: plan.release.tag, platform: platformId, signed, notarized: signed, desktopRevision, ...payload, assets };
   await writeJson(path.join(outputDirectory, `metadata-${platformId}.json`), metadata);
   return metadata;
@@ -111,7 +109,7 @@ export async function buildMacPackage({ planPath, platformId, desktopSource, des
     ['git', ['-C', source, 'worktree', 'add', '--detach', '--force', desktop, desktopRef]],
     ['pnpm', ['install', '--frozen-lockfile'], { cwd: desktop }],
     ['pnpm', ['version', plan.release.version, '--no-git-tag-version', '--no-git-checks', '--allow-same-version'], { cwd: desktop }],
-    ['pnpm', ['run', `build:mac:${arch}`], { cwd: desktop, env: { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: 'false', HAGICODE_EMBEDDED_DOTNET_PLATFORM: platformId } }]
+    ['pnpm', ['run', `build:mac:${arch}:dmg`], { cwd: desktop, env: { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: 'false', HAGICODE_EMBEDDED_DOTNET_PLATFORM: platformId } }]
   ];
   if (dryRun) {
     return { dryRun: true, platform: platformId, serverAsset: plan.server.assetsByPlatform[platformId]?.url, steps: steps.map(([command, args]) => [command, ...args].join(' ')) };

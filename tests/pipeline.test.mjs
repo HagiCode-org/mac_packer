@@ -70,7 +70,7 @@ test('dry run lists the Desktop build commands', async (t) => {
   const directory = await temp(t);
   const planPath = await writeJson(path.join(directory, 'plan.json'), await createPlan());
   const result = await buildMacPackage({ planPath, platformId: 'osx-x64', desktopSource: directory, dryRun: true });
-  assert.match(result.steps.at(-1), /pnpm run build:mac:x64/);
+  assert.match(result.steps.at(-1), /pnpm run build:mac:x64:dmg$/);
 });
 
 test('publishing needs every platform and creates a draft release', async (t) => {
@@ -87,6 +87,7 @@ test('publishing needs every platform and creates a draft release', async (t) =>
   const metadata = await collect('osx-arm64');
   assert.equal(metadata.assets[0].name, 'hagicode-v1.2.3-osx-arm64-unsigned.dmg');
   assert.equal(metadata.assets[0].sha256.length, 64);
+  assert.equal(metadata.assets.length, 1);
   await assert.rejects(publishRelease({ planPath, assetsDirectory: outputDirectory, dryRun: true }), /no packages for osx-x64/);
 
   await collect('osx-x64');

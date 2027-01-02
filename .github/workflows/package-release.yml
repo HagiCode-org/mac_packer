@@ -115,7 +115,7 @@ jobs:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
         run: inputs/hagicode-desktop/scripts/mac-import-signing.sh
 
-      - name: Build DMG and ZIP
+      - name: Build DMG
         env:
           HAGICODE_ENABLE_MAC_SIGNING: ${{ steps.signing.outputs.enabled }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
