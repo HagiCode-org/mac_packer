@@ -32,7 +32,7 @@ Desktop starts the Server with the .NET runtime it bundles, so both need the sam
 | --- | --- | --- |
 | `release-draft-action.yml` | push to `main`, manual | Creates or updates the draft release |
 | `release-plan-preview.yml` | push, pull request, daily, manual | Tests and shows the Server version that would be packaged |
-| `release-publish-scheduled.yml` | manual (daily schedule commented out) | Publishes the newest draft and starts packaging |
+| `release-publish-scheduled.yml` | daily at 00:00 Pacific, manual | Publishes the newest draft and starts packaging |
 | `package-release.yml` | release published, manual | Plan, build both architectures, upload to the release and to R2. A manual run is a dry run unless you turn `dry_run` off |
 
 `.gitea/workflows/sync-main-2way.yml` relays `main` between the NAS and GitHub.
